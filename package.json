@@ -1,0 +1,28 @@
+{
+  "name": "dsh-win-sysmon",
+  "version": "0.4.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Windows system monitor in the DeepSeek Harness sidebar.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MGHTprog/dsh-win-sysmon.git"
+  },
+  "type": "module",
+  "engines": { "dsh": "^0.3.0-rc.4" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "sampler.js", "windows.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "scripts": {
+    "test": "node --test --test-isolation=none",
+    "smoke:windows": "node scripts/smoke-windows.mjs"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "immediately": true }
+  }
+}

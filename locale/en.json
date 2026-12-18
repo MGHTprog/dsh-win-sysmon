@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "System monitor",
+    "description": "On Windows, select System monitor beside Settings at the bottom of the left sidebar to see CPU, physical memory, system drive free space, network TX/RX, and GPU activity for the DSH host. Use Show on button to pick one metric or show only the icon. Use Refresh interval to wait 2.5, 5, or 10 seconds after each reading; hidden tabs stop requesting readings. The browser remembers both choices. Missing counters are shown as unavailable; metrics themselves are not stored or sent externally. Turning off the plugin removes the indicator and stops sampling."
+  }
+}
