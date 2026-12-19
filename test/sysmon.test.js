@@ -62,6 +62,7 @@ test('sampler shares in-flight reads, caches bursts and keeps partial failures i
     windows: true, now: () => tick, cpus: () => [cpu(tick, tick * 3)],
     totalmem: () => 160, freemem: () => 97,
     readDisk: () => { throw new Error('Drive unavailable'); },
+    detailReader: null,
     reader: {
       read: () => { reads++; return { net: [net('nic', tick * 2, tick * 3)] }; },
       dispose: () => { cleaned = true; },
@@ -94,7 +95,8 @@ test('sampler shares in-flight reads, caches bursts and keeps partial failures i
 
 test('unsupported platforms do not attempt to query disk or Windows counters', async () => {
   const never = () => assert.fail('Unexpected sampling');
-  const sampler = createSampler({ windows: false, cpus: never, readDisk: never, reader: { read: never, dispose() {} } });
+  const sampler = createSampler({ windows: false, cpus: never, readDisk: never,
+    reader: { read: never, dispose() {} }, detailReader: { read: never, dispose() {} } });
   assert.deepEqual(await sampler.read(), { supported: false });
   sampler.dispose();
 });
@@ -104,6 +106,7 @@ test('sampling remains current across the supported refresh intervals and a slow
   const sampler = createSampler({
     windows: true, now: () => tick, cpus: () => [cpu(tick, tick * 3)],
     readDisk: () => null,
+    detailReader: null,
     reader: {
       read() {
         reads++;

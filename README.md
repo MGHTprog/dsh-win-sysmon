@@ -1,23 +1,26 @@
 # DSH 系统监控 · dsh-win-sysmon
 
-在 DeepSeek Harness 左侧栏底部查看 Windows 主机的 CPU、内存、系统盘剩余空间、网络收发速率和 GPU 活动。以 DSH `0.3.0-rc.4` 为兼容基准，声明的范围为 `^0.3.0-rc.4`。
+在 DeepSeek Harness 中常驻显示自选的 Windows 主机指标，点击查看可独立定制的详情。以 DSH `0.3.0-rc.4` 为兼容基准，声明的范围为 `^0.3.0-rc.4`。
 
 ## 安装和使用
 
 在源码目录运行 `npm pack --ignore-scripts` 取得 `.tgz` 安装包，再通过 DSH 的插件管理器安装。若安装过本项目早期的 `dsh-sysmon` 本地测试版，先在插件管理器禁用旧版，避免出现两个图标；新版不会读取旧版的按钮与刷新设置。不要从 npm 安装 `dsh-sysmon`，那是另一个项目。
 
-启用后，在左侧栏底部「设置」旁找到「系统监控」。点击图标可查看完整数据，按 Esc 或点击面板外关闭。
+启用后，在左侧栏底部「设置」旁打开「系统监控」→「自定义布局」。
 
-在面板底部的「按钮显示」选择 CPU（默认）、内存已用、系统盘剩余空间、网络 TX、网络 RX、显卡或仅图标。选择立即生效，在同一浏览器中再次打开相同的 DSH 地址时也会保留。展开侧栏时按钮上最多显示一项读数；折叠或空间不足时只显示图标。完整面板保留全部指标。
+- **常驻显示**：勾选多项，拖动箭头或用「上移/下移」排序；各项可选数字、进度条或趋势（运行时长只显示数字）。默认 CPU、内存和下载速率；全部取消即仅图标。侧栏折叠时显示图标，空间不足时优先保留排在前面的完整读数。
+- **详情面板**：CPU、内存、磁盘、网络、GPU、电源和进程排行可独立隐藏、排序，点模块标题展开。网卡筛选只影响汇总，不影响逐网卡详情。
+- **显示位置**：可放在原来的左侧栏底部，也可放在会话右上角。选择位置后点「完成」，无会话右上角时自动回到左侧栏。按 Esc 或点击面板外关闭。
+- **保存**：布局保存在当前浏览器、当前 DSH 地址，不写入主机配置；旧版的单项选择、仅图标和刷新间隔会沿用。支持恢复默认。
 
-在同一面板的「刷新间隔」可选 **2.5 秒（默认）／5 秒／10 秒**。每轮采集结束后等待所选时长再发起下一轮，因此两次读数之间还会算上采集耗时。设置立即应用于后续请求，并保存在当前浏览器的同一 DSH 地址下。关闭监控面板后，侧栏按钮仍按所选间隔刷新；标签页不可见时暂停发起请求，回到页面时立即请求一次。临时读取失败时，重试间隔至少 5 秒。若同时打开多个标签页，主机合并并短暂缓存请求，但各可见页面各自安排刷新。
+**刷新间隔**是每轮读取完成后等待 **2.5 秒（默认）／5 秒／10 秒**，不是固定采样周期。同页两个位置共用一个刷新循环；标签页不可见时暂停请求，回到页面时恢复。主机会合并多个标签页的并发请求并短暂缓存结果。进程、磁盘活动等数据独立低频采样，不阻塞快指标。趋势仅在页面内存中保留最多 120 个、最近 10 分钟以内的采样；更改网卡筛选会清空旧汇总曲线。
 
-- **CPU**：所有逻辑处理器的平均非空闲时间比例。
-- **内存**：已用／总物理内存。**系统盘**：Windows 系统盘可用空间，不是所有盘的合计，也不是磁盘活动率。容量用 Windows 常见的 1024 进制显示。
-- **网络 TX / RX**：活动非回环接口的统计增量，包括活动的虚拟接口；经过虚拟接口和物理接口的流量可能被重复计入。速率用十进制字节／秒。
-- **显卡**：Windows GPU Engine 计数器中最忙的单个引擎占用率；多显卡不会叠加成一个百分比。
+- **CPU／内存**：总占用、逻辑处理器占用和系统报告的频率（并非逐核实时频率）、运行时长；物理内存、提交量、缓存和分页速率。CPU 进程排行按整机算力归一，内存排行按工作集。
+- **磁盘**：系统盘剩余/总容量、可读的本地卷，以及物理盘独立的吞吐、IOPS、活动率。容量以 1024 进制显示。
+- **网络**：活动非回环接口的收发速率（十进制字节／秒）。默认包含虚拟接口，物理及虚拟网卡可能重复计入同一流量；可在布局中明确选择纳入汇总的网卡。
+- **GPU／电源**：按适配器和引擎列出利用率、独立/共享显存已用量；设备名称不可用时用计数器标识。总 GPU 百分比是最忙的引擎，并非对显卡或引擎求和。支持读取时显示电量、充电和插电状态及预计续航。
 
-首个 CPU、网络读数需要两个样本。驱动或系统计数器不可用时显示 `—`，不会显示为 0。采集不要求管理员权限；仅 DSH 主机所有者能访问指标，DSH 页面可见时才持续请求，多个请求共享采样结果。指标不保存、不上传到外部服务；禁用插件后停止采样。当前不支持 macOS 或 Linux；使用浏览器打开 DSH 时，需要支持 HTML Popover 的现代浏览器。
+首个 CPU、网络读数需要两个样本。某些数据取决于 Windows 计数器、硬件和权限，读不到时显示 `—` 或不列出设备，不用 0 填补。默认不要求管理员权限；仅 DSH 主机所有者能访问监控（包括进程名称），不把指标写入磁盘或上传到外部服务。关闭插件会停止采集。当前没有 Windows 系统托盘，不支持 macOS 或 Linux 主机；浏览器需支持 HTML Popover。
 
 ## 开发
 
@@ -25,7 +28,7 @@
 
 ## English summary
 
-A Windows host monitor for the bottom of the DeepSeek Harness sidebar. Install the `dsh-win-sysmon` bundle and select **System monitor** beside **Settings**. It shows CPU, physical memory, system-drive free space, network TX/RX, and the busiest GPU engine. You can choose the button readout and set the wait between samples to 2.5, 5, or 10 seconds. The browser remembers both settings and stops requesting readings when the tab is hidden. The authenticated monitor endpoint is owner-only; readings are not persisted or transmitted to external services. The plugin does not support macOS or Linux.
+A Windows host monitor inside DeepSeek Harness. Choose and reorder always-visible metrics and detail sections independently, then place the strip in the sidebar footer or the conversation header. It includes CPU cores, memory, disk activity, per-adapter networking and GPU readings, battery status and top processes where available. Layout settings stay in the browser; history is held only in memory. The endpoint is owner-only and readings are not sent to external services.
 
 ## 许可证 · License
 
