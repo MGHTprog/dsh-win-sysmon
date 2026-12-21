@@ -32,4 +32,4 @@ A Windows host monitor inside DeepSeek Harness. Choose and reorder always-visibl
 
 ## 许可证 · License
 
-[MIT](LICENSE) © 2026 MGHTprog.
+[MIT + NO CLAUDE（MITNC-1.0）](LICENSE) © 2026 MGHTprog。仅适用于本版本的原创内容，不影响历史版本的既有授权或第三方软件的许可。
