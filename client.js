@@ -36,8 +36,12 @@ window.__ModuleLoader__.load({
         briefItems: 'Always visible', detailItems: 'Details panel', preview: 'Preview',
         up: 'Move up', down: 'Move down', number: 'Number', bar: 'Bar', line: 'Trend',
         uptime: 'Uptime', battery: 'Battery', network: 'Network', power: 'Power', processes: 'Top processes',
-        available: 'Available', commit: 'Committed', cache: 'Cache', pages: 'Pages/s',
+        physicalMemory: 'Physical memory (used / total)', available: 'Available RAM',
+        commit: 'Memory commit (used / limit)', virtualMemory: 'Virtual memory (used / total)',
+        virtualAvailable: 'Available virtual memory', cache: 'Cache', pages: 'Pages/s',
+        pageFiles: 'Page files (used / allocated)', pageFilePeak: 'Peak', noPageFiles: 'No active page files',
         cores: 'Logical processors', volumes: 'Volumes', physicalDisks: 'Physical disks',
+        cpuClock: 'Estimated CPU speed',
         read: 'Read', write: 'Write', active: 'Active',
         dedicated: 'Dedicated VRAM used', shared: 'Shared GPU memory used',
         charging: 'Charging', pluggedIn: 'Plugged in', onBattery: 'On battery', remaining: 'Remaining',
@@ -65,8 +69,12 @@ window.__ModuleLoader__.load({
         briefItems: '常驻显示', detailItems: '详情面板', preview: '预览',
         up: '上移', down: '下移', number: '数字', bar: '进度条', line: '趋势',
         uptime: '运行时长', battery: '电池', network: '网络', power: '电源', processes: '进程排行',
-        available: '可用', commit: '已提交', cache: '缓存', pages: '页/秒',
+        physicalMemory: '物理内存（已用 / 总量）', available: '可用物理内存',
+        commit: '内存提交（已提交 / 上限）', virtualMemory: '虚拟内存（已用 / 总量）',
+        virtualAvailable: '可用虚拟内存', cache: '缓存', pages: '页/秒',
+        pageFiles: '页面文件（已用 / 已分配）', pageFilePeak: '峰值', noPageFiles: '无活动页面文件',
         cores: '逻辑处理器', volumes: '卷', physicalDisks: '物理磁盘',
+        cpuClock: 'CPU 频率（估算）',
         read: '读', write: '写', active: '活动率',
         dedicated: '独立显存已用', shared: '共享显存已用',
         charging: '充电中', pluggedIn: '已接电源', onBattery: '使用电池', remaining: '预计剩余',
@@ -92,6 +100,10 @@ window.__ModuleLoader__.load({
       .dsh-win-sysmon-chip { flex:none; display:inline-flex; align-items:center; gap:3px; }
       .dsh-win-sysmon-chip + .dsh-win-sysmon-chip { padding-inline-start:6px; border-inline-start:1px solid var(--dsw-alias-border-l2); }
       .dsh-win-sysmon-chip svg { color:var(--dsw-alias-label-primary); }
+      .dsh-win-sysmon-high {
+        color:#c62a3e; color:light-dark(#c62a3e, #ff747f);
+      }
+      .dsh-win-sysmon-chip.dsh-win-sysmon-high svg { color:inherit; }
       .dsh-win-sysmon-preview { display:flex; flex-wrap:wrap; gap:6px; font-size:11px; }
       .dsh-win-sysmon-panel {
         position:fixed; inset:auto; margin:0; box-sizing:border-box;
@@ -181,6 +193,8 @@ window.__ModuleLoader__.load({
 
     const ratio = (value, total) => Number.isFinite(value) && Number.isFinite(total) && total > 0
       ? 100 * value / total : null;
+    const highMemoryUsage = 90;
+    const usageClass = pct => pct >= highMemoryUsage ? 'dsh-win-sysmon-high' : undefined;
     function selectedNetwork(data, filters) {
       if (!filters) return data?.network;
       const selected = list(data?.networkInterfaces).filter(nic => filters.includes(nic.id)
@@ -387,13 +401,15 @@ window.__ModuleLoader__.load({
             h('rect', { y: 2, width: 18, height: 3, rx: 1, fill: 'currentColor', opacity: .22 }),
             h('rect', { y: 2, width: 18 * Math.min(1, Math.max(0, raw[id] / max)), height: 3, rx: 1, fill: 'currentColor' }));
         }
-        return h('span', { key: id, className: 'dsh-win-sysmon-chip' }, `${label} ${value ?? '—'}`, graphic);
+        const alert = id === 'memory' ? usageClass(raw[id]) : undefined;
+        return h('span', { key: id, className: alert ? `dsh-win-sysmon-chip ${alert}` : 'dsh-win-sysmon-chip' },
+          `${label} ${value ?? '—'}`, graphic);
       }));
     }
     const list = value => Array.isArray(value) ? value : [];
     function Rows({ rows }) {
-      return h('dl', null, ...rows.map(([label, value], i) => h('div', { key: i, className: 'dsh-win-sysmon-row' },
-        h('dt', null, label), h('dd', null, value ?? '—'))));
+      return h('dl', null, ...rows.map(([label, value, pct], i) => h('div', { key: i, className: 'dsh-win-sysmon-row' },
+        h('dt', null, label), h('dd', { className: usageClass(pct) }, value ?? '—'))));
     }
     function Subsection({ title, rows }) {
       return rows?.length ? h(React.Fragment, null,
@@ -402,19 +418,33 @@ window.__ModuleLoader__.load({
     function Sections({ entries, data, history, t }) {
       const m = data.memory, d = data.disk, n = data.network, b = data.battery;
       const pair = (a, b) => a != null && b != null ? `${a} / ${b}` : a ?? b;
-      const cpuRows = list(data.cpuCores).map(({ id, pct, mhz }) => [
-        `CPU ${id}`, join(percent(pct), Number.isFinite(mhz) && mhz > 0 ? `${mhz} MHz` : null),
-      ]);
+      const memoryRow = (label, used, total, extra) => {
+        const pct = ratio(used, total);
+        const amounts = used == null && total == null ? null : `${storage(used) ?? '—'} / ${storage(total) ?? '—'}`;
+        return [label, join(amounts, Number.isFinite(pct) ? `${format(pct, 1)}%` : null, extra), pct];
+      };
+      const physicalRow = memoryRow(t('physicalMemory'), m?.usedBytes, m?.totalBytes);
+      const v = data.virtualMemory;
+      const pageFileRows = !Array.isArray(data.pageFiles) ? [[t('missing'), null]]
+        : !data.pageFiles.length ? [[t('noPageFiles'), null]]
+        : data.pageFiles.map(file => memoryRow(file.path, file.usedBytes, file.allocatedBytes,
+          `${t('pageFilePeak')}: ${storage(file.peakBytes) ?? '—'}`));
+      const cpuRows = list(data.cpuCores).map(({ id, pct }) => [`CPU ${id}`, percent(pct)]);
       const procRows = (key, formatter) => list(data.processes?.[key]).map(p => [
         `${p.name || '—'} (${p.pid})`, formatter(p),
       ]);
       const parts = {
-        cpu: [t('cpu'), percent(data.cpuPct), 'cpu', [[t('uptime'), duration(data.uptimeSeconds, t)]],
+        cpu: [t('cpu'), percent(data.cpuPct), 'cpu', [[t('uptime'), duration(data.uptimeSeconds, t)],
+          [t('cpuClock'), Number.isFinite(data.cpuEstimatedMHz) ? `${format(data.cpuEstimatedMHz / 1000, 2)} GHz` : null]],
           [[t('cores'), cpuRows]]],
-        memory: [t('memory'), pair(storage(m?.usedBytes), storage(m?.totalBytes)), 'memory', [
-          [t('available'), storage(m?.availableBytes ?? m?.totalBytes - m?.usedBytes)], [t('commit'), pair(storage(m?.commitBytes), storage(m?.commitLimitBytes))],
+        memory: [t('memory'), physicalRow[1], 'memory', [
+          physicalRow,
+          [t('available'), storage(m?.availableBytes ?? m?.totalBytes - m?.usedBytes)],
+          memoryRow(t('commit'), m?.commitBytes, m?.commitLimitBytes),
+          memoryRow(t('virtualMemory'), v?.usedBytes, v?.totalBytes),
+          [t('virtualAvailable'), storage(v?.availableBytes)],
           [t('cache'), storage(m?.cacheBytes)], [t('pages'), Number.isFinite(m?.pagesPerSecond) ? format(m.pagesPerSecond, 1) : null],
-        ]],
+        ], [[t('pageFiles'), pageFileRows]]],
         disk: [t('disk'), storage(d?.freeBytes), 'disk', [[d?.drive ?? t('disk'), pair(storage(d?.freeBytes), storage(d?.totalBytes))]], [
           [t('volumes'), list(data.volumes).map(v => [join(v.drive, v.label) || v.id, pair(storage(v.freeBytes), storage(v.totalBytes))])],
           [t('physicalDisks'), list(data.diskActivity).map(v => [v.name ?? v.id,
@@ -446,7 +476,8 @@ window.__ModuleLoader__.load({
         const [title, brief, graph, rows, subsections] = parts[id];
         const chart = graph && history.length > 1 ? h(Chart, { id: graph, history, width: 164, height: 29 }) : null;
         return h('details', { key: id, className: 'dsh-win-sysmon-section' },
-          h('summary', null, join(title, brief)), h(Subsection, { rows }),
+          h('summary', { className: id === 'memory' ? usageClass(physicalRow[2]) : undefined }, join(title, brief)),
+          h(Subsection, { rows }),
           ...(subsections ?? []).map(([title, rows], i) => h(Subsection, { key: i, title, rows })),
           chart && h('div', { title: t('trend') }, chart),
           id === 'network' && history.length > 1 && h('div', { title: t('tx') },

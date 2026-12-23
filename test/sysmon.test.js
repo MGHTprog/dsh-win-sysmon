@@ -72,7 +72,9 @@ test('sampler shares in-flight reads, caches bursts and keeps partial failures i
   assert.equal(first, shared);
   assert.equal(first.cpuPct, null);
   assert.equal(first.network, null);
-  assert.deepEqual(first.memory, { usedBytes: 63, totalBytes: 160 });
+  assert.deepEqual(first.memory, { usedBytes: 63, totalBytes: 160, availableBytes: 97 });
+  assert.equal(first.virtualMemory, null);
+  assert.equal(first.pageFiles, null);
   assert.equal(first.disk, null);
   assert.equal(first.gpuPct, null);
   tick = 1000;

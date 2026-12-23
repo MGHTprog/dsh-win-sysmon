@@ -186,23 +186,43 @@ export function createSampler({
     const fresh = at - sampledAt <= 20_000;
     const detail = at - detailsAt <= 24_000 ? details : null;
     const adapters = gpuAdapters(extra?.gpu, detail?.gpuMemory);
-    const memory = { usedBytes: Math.max(0, memoryTotal - memoryAvailable), totalBytes: memoryTotal };
+    const referenceMHz = number(detail?.cpuClock?.referenceMHz);
+    const performancePct = number(detail?.cpuClock?.performancePct);
+    const cpuEstimatedMHz = referenceMHz > 0 && performancePct > 0
+      ? number(referenceMHz * (performancePct / 100)) : null;
+    const memory = { usedBytes: Math.max(0, memoryTotal - memoryAvailable), totalBytes: memoryTotal,
+      availableBytes: number(memoryAvailable) };
     if (detail?.memory) Object.assign(memory, {
-      availableBytes: number(memoryAvailable),
       commitBytes: number(detail.memory.commitBytes), commitLimitBytes: number(detail.memory.commitLimitBytes),
       cacheBytes: number(detail.memory.cacheBytes), pagesPerSecond: number(detail.memory.pagesPerSecond),
     });
+    const virtualTotal = number(detail?.virtualMemory?.totalBytes);
+    const virtualAvailable = number(detail?.virtualMemory?.availableBytes);
+    const virtualMemory = virtualTotal === null && virtualAvailable === null ? null : {
+      totalBytes: virtualTotal,
+      availableBytes: virtualAvailable,
+      usedBytes: virtualTotal !== null && virtualAvailable !== null && virtualAvailable <= virtualTotal
+        ? virtualTotal - virtualAvailable : null,
+    };
+    const pageFiles = rowsOf(detail?.pageFiles, 32)?.flatMap(row => {
+      const path = label(row?.path);
+      return path ? [{ path, allocatedBytes: number(row.allocatedBytes), usedBytes: number(row.usedBytes),
+        peakBytes: number(row.peakBytes) }] : [];
+    }) ?? null;
     const snapshot = {
       supported: true,
       sampledAtMs: wallNow(),
       warming: !latest || !fresh,
       cpuPct: fresh ? cpuPercent(lastCpu, cpu) : null,
+      cpuEstimatedMHz,
       cpuCores: cores.map((core, id) => ({
         id, pct: fresh && lastCores?.length === cores.length ? cpuPercent(lastCores[id], core) : null,
         mhz: processors[id].speed > 0 ? number(processors[id].speed) : null,
       })),
       uptimeSeconds: number(uptime()),
       memory,
+      virtualMemory,
+      pageFiles,
       disk,
       volumes: rowsOf(detail?.volumes, 32)?.flatMap(row => {
         const drive = label(row?.drive);

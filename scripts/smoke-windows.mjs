@@ -29,6 +29,8 @@ try {
   assert.ok(snapshot.cpuCores.length > 0 && snapshot.cpuCores.some(core => core.pct !== null));
   assert.ok(snapshot.disk.totalBytes >= snapshot.disk.freeBytes);
   assert.ok(snapshot.networkInterfaces.some(nic => nic.rxBps !== null && nic.txBps !== null));
+  assert.ok(snapshot.processes || snapshot.memory.commitLimitBytes > 0,
+    'No detail-worker readings; check Windows PowerShell script startup.');
   for (const key of ['volumes', 'diskActivity', 'gpuAdapters', 'battery', 'processes']) {
     if (snapshot[key] == null || Array.isArray(snapshot[key]) && !snapshot[key].length) {
       console.warn(`Optional readings unavailable for ${key}; verify against the hardware and driver.`);

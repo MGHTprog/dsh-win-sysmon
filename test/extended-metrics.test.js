@@ -82,8 +82,15 @@ test('a slow detail collection is independent, throttled, and not shown after it
     assert.equal((await sampler.read()).cpuPct, 50);
     assert.equal(requests, 1);
     finish({
+      cpuClock: { referenceMHz: 1700, performancePct: 240 },
       battery: { percent: 0, charging: false, acOnline: false, remainingSeconds: -1 },
       memory: { commitBytes: 200, commitLimitBytes: 300 },
+      virtualMemory: { totalBytes: 280, availableBytes: 110 },
+      pageFiles: [
+        { path: 'C:\\pagefile.sys', allocatedBytes: 80, usedBytes: 0, peakBytes: 50 },
+        { path: 'D:\\pagefile.sys', allocatedBytes: 40, usedBytes: 20, peakBytes: -1 },
+        { usedBytes: 20 },
+      ],
       volumes: [{ drive: 'C:', label: 'System', freeBytes: 0, totalBytes: 10 }],
       diskActivity: [{ id: '0', readBps: 0, activePct: 130 }],
       processes: { cpu: [], memory: Array.from({ length: 14 }, (_, pid) => ({ pid: 1 + pid, name: 'P', memoryBytes: 100 })) },
@@ -91,8 +98,15 @@ test('a slow detail collection is independent, throttled, and not shown after it
     await flush();
     tick = 5_000;
     const sample = await sampler.read();
+    assert.equal(sample.cpuEstimatedMHz, 4080);
     assert.equal(sample.memory.commitBytes, 200);
     assert.equal(sample.memory.availableBytes, 100);
+    assert.equal(sample.memory.usedBytes, 60);
+    assert.deepEqual(sample.virtualMemory, { totalBytes: 280, availableBytes: 110, usedBytes: 170 });
+    assert.deepEqual(sample.pageFiles, [
+      { path: 'C:\\pagefile.sys', allocatedBytes: 80, usedBytes: 0, peakBytes: 50 },
+      { path: 'D:\\pagefile.sys', allocatedBytes: 40, usedBytes: 20, peakBytes: null },
+    ]);
     assert.deepEqual(sample.battery, { percent: 0, charging: false, acOnline: false, remainingSeconds: null });
     assert.deepEqual(sample.volumes, [{ id: 'C:', drive: 'C:', label: 'System', freeBytes: 0, totalBytes: 10 }]);
     assert.equal(sample.diskActivity[0].readBps, 0);
@@ -107,7 +121,16 @@ test('a slow detail collection is independent, throttled, and not shown after it
     const stale = await sampler.read();
     assert.equal(stale.processes, null);
     assert.equal(stale.battery, null);
+    assert.equal(stale.virtualMemory, null);
+    assert.equal(stale.pageFiles, null);
+    assert.equal(stale.memory.availableBytes, 100);
     assert.equal(requests, 2);
+    finish({ virtualMemory: { totalBytes: 280 }, pageFiles: [] });
+    await flush();
+    tick = 30_000;
+    const partial = await sampler.read();
+    assert.deepEqual(partial.virtualMemory, { totalBytes: 280, availableBytes: null, usedBytes: null });
+    assert.deepEqual(partial.pageFiles, []);
   } finally { sampler.dispose(); }
   assert.equal(disposed, true);
 });
@@ -126,8 +149,9 @@ test('detail worker shares concurrent calls, preserves fields before an early ex
   try {
     let pending = reader.read();
     assert.equal(reader.read(), pending);
-    started[0].stdout.write('{"volumes":[{"drive":"C:"}]}\n{"memory":null}\n{"done":true}\n');
-    assert.deepEqual(await pending, { volumes: [{ drive: 'C:' }], memory: null });
+    started[0].stdout.write('{"volumes":[{"drive":"C:"}]}\n{"memory":null}\n{"cpuClock":{"referenceMHz":1700,"performancePct":240}}\n{"virtualMemory":{"totalBytes":1024}}\n{"pageFiles":[]}\n{"done":true}\n');
+    assert.deepEqual(await pending, { volumes: [{ drive: 'C:' }], memory: null,
+      cpuClock: { referenceMHz: 1700, performancePct: 240 }, virtualMemory: { totalBytes: 1024 }, pageFiles: [] });
     pending = reader.read();
     assert.equal(started.length, 1);
     started[0].stdout.write('{"battery":{"percent":75}}\n');
